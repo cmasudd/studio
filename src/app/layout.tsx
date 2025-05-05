@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google"; // Correct import path
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { cn } from "@/lib/utils"; // Import the cn utility
 
 // Instantiate the Inter font
 const inter = Inter({
@@ -35,4 +36,4 @@ export default function RootLayout({
 }
 
 // Added cn import since it's used in the body className
-import { cn } from "@/lib/utils";
+// import { cn } from "@/lib/utils"; // Removed duplicate import
