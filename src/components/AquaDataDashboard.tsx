@@ -27,7 +27,7 @@ export function AquaDataDashboard() {
         let errorText = `HTTP error! status: ${response.status}`;
         try {
           const errorBody = await response.text();
-          console.error(`External API error response body: ${errorBody.substring(0, 500)}...`); // Log part of the error body
+          console.error(`API error response body: ${errorBody.substring(0, 500)}...`); // Log part of the error body
           errorText += ` - ${errorBody.substring(0, 100)}`; // Add snippet to error message
         } catch (textError) {
           console.error('Could not read error response body:', textError);
@@ -39,33 +39,33 @@ export function AquaDataDashboard() {
       let fetchedDataJson;
       try {
           fetchedDataJson = await response.json();
-           // Ensure the fetched data is an array
-           if (!Array.isArray(fetchedDataJson)) {
-             console.error("API response is not an array:", fetchedDataJson);
-             throw new Error("Received invalid data format from sensor API (not an array).");
-          }
-          // Check if the first element has the expected 'timestamp' field
-          if (fetchedDataJson.length > 0 && typeof fetchedDataJson[0]?.timestamp === 'undefined') {
-             console.error("Invalid data structure in array element:", fetchedDataJson[0]);
-             throw new Error("Received invalid data structure from sensor API (missing 'timestamp').");
-          }
       } catch (jsonError) {
-          console.error('Error parsing JSON response from external API:', jsonError);
+          console.error('Error parsing JSON response from API route:', jsonError);
           const responseText = await response.text(); // Get raw text if JSON fails
           console.error('Raw response text:', responseText.substring(0, 500)); // Log part of raw response
-          throw new Error('Received invalid JSON from sensor API'); // Throw specific error
+          throw new Error('Received invalid JSON from API route'); // Throw specific error
       }
 
+       // Basic data validation (now expecting an array directly)
+       if (!Array.isArray(fetchedDataJson)) {
+         console.error("API response is not an array as expected:", fetchedDataJson);
+         throw new Error("Received invalid data format from API route (not an array).");
+       }
+       // Check if the first element has the expected 'timestamp' field (optional but good practice)
+       if (fetchedDataJson.length > 0 && typeof fetchedDataJson[0]?.timestamp === 'undefined') {
+          console.error("Invalid data structure in array element:", fetchedDataJson[0]);
+          throw new Error("Received invalid data structure from API route (missing 'timestamp').");
+       }
 
         // Add a temporary Date object for robust sorting, then remove it
         const sortedData = fetchedDataJson
-            .map((item: any) => ({ ...item, timestampDate: new Date(item.timestamp) })) // Use 'timestamp' field
+            .map((item: any) => ({ ...item, timestampDate: new Date(item.timestamp) }))
             .filter((item: any) => !isNaN(item.timestampDate.getTime())) // Filter out invalid dates *before* sorting
-            .sort((a: any, b: any) => a.timestampDate.getTime() - b.timestampDate.getTime()) // Sort by date
+            .sort((a: any, b: any) => a.timestampDate.getTime() - b.timestampDate.getTime())
             .map(({ timestampDate, ...rest }: any) => rest); // Remove temporary Date object
 
       console.log("Fetched and sorted data:", sortedData); // Log the fetched data
-      setRawData(sortedData as SensorData[]); // Store raw data using the updated type
+      setRawData(sortedData as SensorData[]); // Store raw data
 
     } catch (err) {
         console.error("Failed to fetch or process data:", err);
@@ -109,7 +109,6 @@ export function AquaDataDashboard() {
             <p>Number of records: {rawData.length}</p>
              {rawData.length > 0 && (
                  <div className={cn("mt-2", "text-sm", "text-muted-foreground")}>
-                     {/* Display using 'timestamp' field */}
                      <p>First record date: {rawData[0]?.timestamp || 'N/A'}</p>
                      <p>Last record date: {rawData[rawData.length - 1]?.timestamp || 'N/A'}</p>
                  </div>
