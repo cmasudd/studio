@@ -1,9 +1,9 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useToast } from "@/hooks/use-toast";
 import type { SensorData } from '@/types'; // Import types
+import { cn } from "@/lib/utils"; // Import cn utility
 
 const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
@@ -52,10 +52,10 @@ export function AquaDataDashboard() {
          throw new Error("Received invalid data format from sensor API.");
        }
 
-       // Sort data by date ascending (important if processing depends on order)
+       // Add a temporary Date object for robust sorting, then remove it
        const sortedData = fetchedDataJson
-        .map((item: any) => ({ ...item, FechaDate: new Date(item.Fecha) })) // Add Date obj for robust sorting
-        .filter((item: any) => !isNaN(item.FechaDate.getTime())) // Filter out invalid dates before sorting
+        .map((item: any) => ({ ...item, FechaDate: new Date(item.Fecha) }))
+        .filter((item: any) => !isNaN(item.FechaDate.getTime())) // Filter out invalid dates *before* sorting
         .sort((a: any, b: any) => a.FechaDate.getTime() - b.FechaDate.getTime())
         .map(({ FechaDate, ...rest }: any) => rest); // Remove temporary Date object
 
@@ -79,44 +79,45 @@ export function AquaDataDashboard() {
 
   useEffect(() => {
     fetchData();
+    // Set up interval to fetch data every 5 minutes (300000 ms)
+    const intervalId = setInterval(fetchData, 300000);
+
+    // Clear interval on component unmount
+    return () => clearInterval(intervalId);
   }, [fetchData]);
 
 
   return (
-    <div className="container mx-auto p-4 md:p-8 bg-background text-foreground rounded-lg shadow-lg">
-      <h1 className="text-3xl font-bold mb-6 text-primary">AquaData Insights - Data Fetch Test</h1>
+    <div className={cn("container", "mx-auto", "p-4", "md:p-8", "bg-background", "text-foreground", "rounded-lg", "shadow-lg")}>
+      <h1 className={cn("text-3xl", "font-bold", "mb-6", "text-primary")}>AquaData Insights - Data Reader</h1>
 
-       <div className="mt-6 p-4 border rounded bg-card text-card-foreground">
-         <h2 className="text-xl font-semibold mb-2">Data Fetch Status</h2>
-        {loading && <p className="text-muted-foreground">Loading data...</p>}
-        {error && <p className="text-destructive">Error loading data: {error}</p>}
+       <div className={cn("mt-6", "p-4", "border", "rounded", "bg-card", "text-card-foreground")}>
+         <h2 className={cn("text-xl", "font-semibold", "mb-2")}>Raw Sensor Data</h2>
+        {loading && <p className={cn("text-muted-foreground")}>Loading data...</p>}
+        {error && <p className={cn("text-destructive")}>Error loading data: {error}</p>}
         {!loading && !error && rawData === null && (
-            <p className="text-muted-foreground">Attempting to fetch data...</p>
+            <p className={cn("text-muted-foreground")}>No data fetched yet.</p>
         )}
         {!loading && !error && rawData !== null && (
           <div>
-            <p className="text-green-600 font-semibold">Data fetched successfully!</p>
-            <p>Number of records received: {rawData.length}</p>
-            <p>Check the browser console for the detailed data structure.</p>
-            {rawData.length > 0 && (
-                <div className="mt-2 text-sm text-muted-foreground">
-                    <p>First record date: {rawData[0]?.Fecha || 'N/A'}</p>
-                    <p>Last record date: {rawData[rawData.length - 1]?.Fecha || 'N/A'}</p>
-                </div>
-            )}
+            <p className={cn("text-green-600", "font-semibold")}>Data fetched successfully!</p>
+            <p>Number of records: {rawData.length}</p>
+             {rawData.length > 0 && (
+                 <div className={cn("mt-2", "text-sm", "text-muted-foreground")}>
+                     <p>First record date: {rawData[0]?.Fecha || 'N/A'}</p>
+                     <p>Last record date: {rawData[rawData.length - 1]?.Fecha || 'N/A'}</p>
+                 </div>
+             )}
+             {/* Displaying a snippet of the raw data */}
+             <details className="mt-4">
+                <summary className="cursor-pointer font-medium">View Raw Data Snippet (first 5 records)</summary>
+                <pre className={cn("mt-2", "p-2", "bg-muted", "rounded", "text-xs", "overflow-auto", "max-h-60")}>
+                    {JSON.stringify(rawData.slice(0, 5), null, 2)}
+                </pre>
+             </details>
           </div>
         )}
         </div>
-
-      {/* Charts and other UI elements removed for this testing phase */}
     </div>
   );
 }
-
-// Helper function to ensure keys passed to ChartContainer are valid SensorData keys
-function isKeyOfSensorData(key: string): key is keyof SensorData {
-    // Add all potential keys from the SensorData interface
-    const validKeys: Array<keyof SensorData> = ['id', 'Fecha', 'ph', 'EC', 'Temp_agua', 'Temp_amb', 'Hum_amb'];
-    return validKeys.includes(key as keyof SensorData);
-}
-
