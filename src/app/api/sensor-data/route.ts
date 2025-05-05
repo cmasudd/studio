@@ -21,6 +21,7 @@ export async function GET() {
       } catch (textError) {
         console.error('Could not read error response body:', textError);
       }
+      // Return the error response immediately
       return NextResponse.json({ error: errorText }, { status: response.status });
     }
 
@@ -32,9 +33,9 @@ export async function GET() {
         console.error('Error parsing JSON response from external API:', jsonError);
         const responseText = await response.text(); // Get raw text if JSON fails
         console.error('Raw response text:', responseText.substring(0, 500)); // Log part of raw response
+        // Return the error response immediately
         return NextResponse.json({ error: 'Received invalid JSON from sensor API' }, { status: 502 }); // Bad Gateway
     }
-
 
     // Add CORS headers to the response going back to the browser
     const headers = new Headers();
@@ -42,10 +43,11 @@ export async function GET() {
     headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
     headers.set('Access-Control-Allow-Headers', 'Content-Type');
 
+    // Return the successfully fetched and parsed data
     return NextResponse.json(data, { status: 200, headers });
 
   } catch (error) {
-    console.error('Error fetching sensor data:', error);
+    console.error('Error fetching sensor data (network or unexpected issue):', error);
     // Provide a more generic error to the client for security
     return NextResponse.json(
       { error: 'Internal Server Error while fetching sensor data. Please check server logs.' },

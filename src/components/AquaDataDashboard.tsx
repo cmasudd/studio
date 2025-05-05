@@ -37,30 +37,35 @@ export function AquaDataDashboard() {
 
       // Attempt to parse JSON safely
       let fetchedDataJson;
-      const responseText = await response.text(); // Get raw text first
       try {
-          fetchedDataJson = JSON.parse(responseText);
+          fetchedDataJson = await response.json();
+           // Ensure the fetched data is an array
+           if (!Array.isArray(fetchedDataJson)) {
+             console.error("API response is not an array:", fetchedDataJson);
+             throw new Error("Received invalid data format from sensor API (not an array).");
+          }
+          // Check if the first element has the expected 'timestamp' field
+          if (fetchedDataJson.length > 0 && typeof fetchedDataJson[0]?.timestamp === 'undefined') {
+             console.error("Invalid data structure in array element:", fetchedDataJson[0]);
+             throw new Error("Received invalid data structure from sensor API (missing 'timestamp').");
+          }
       } catch (jsonError) {
           console.error('Error parsing JSON response from external API:', jsonError);
+          const responseText = await response.text(); // Get raw text if JSON fails
           console.error('Raw response text:', responseText.substring(0, 500)); // Log part of raw response
           throw new Error('Received invalid JSON from sensor API'); // Throw specific error
       }
 
-       // Basic data validation
-       if (!Array.isArray(fetchedDataJson) || (fetchedDataJson.length > 0 && typeof fetchedDataJson[0]?.Fecha === 'undefined')) {
-         console.error("Invalid data format received:", fetchedDataJson);
-         throw new Error("Received invalid data format from sensor API.");
-       }
 
-       // Add a temporary Date object for robust sorting, then remove it
-       const sortedData = fetchedDataJson
-        .map((item: any) => ({ ...item, FechaDate: new Date(item.Fecha) }))
-        .filter((item: any) => !isNaN(item.FechaDate.getTime())) // Filter out invalid dates *before* sorting
-        .sort((a: any, b: any) => a.FechaDate.getTime() - b.FechaDate.getTime())
-        .map(({ FechaDate, ...rest }: any) => rest); // Remove temporary Date object
+        // Add a temporary Date object for robust sorting, then remove it
+        const sortedData = fetchedDataJson
+            .map((item: any) => ({ ...item, timestampDate: new Date(item.timestamp) })) // Use 'timestamp' field
+            .filter((item: any) => !isNaN(item.timestampDate.getTime())) // Filter out invalid dates *before* sorting
+            .sort((a: any, b: any) => a.timestampDate.getTime() - b.timestampDate.getTime()) // Sort by date
+            .map(({ timestampDate, ...rest }: any) => rest); // Remove temporary Date object
 
       console.log("Fetched and sorted data:", sortedData); // Log the fetched data
-      setRawData(sortedData as SensorData[]); // Store raw data
+      setRawData(sortedData as SensorData[]); // Store raw data using the updated type
 
     } catch (err) {
         console.error("Failed to fetch or process data:", err);
@@ -104,8 +109,9 @@ export function AquaDataDashboard() {
             <p>Number of records: {rawData.length}</p>
              {rawData.length > 0 && (
                  <div className={cn("mt-2", "text-sm", "text-muted-foreground")}>
-                     <p>First record date: {rawData[0]?.Fecha || 'N/A'}</p>
-                     <p>Last record date: {rawData[rawData.length - 1]?.Fecha || 'N/A'}</p>
+                     {/* Display using 'timestamp' field */}
+                     <p>First record date: {rawData[0]?.timestamp || 'N/A'}</p>
+                     <p>Last record date: {rawData[rawData.length - 1]?.timestamp || 'N/A'}</p>
                  </div>
              )}
              {/* Displaying a snippet of the raw data */}
