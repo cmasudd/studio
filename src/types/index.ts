@@ -1,6 +1,6 @@
 import React from 'react';
 
-// Updated SensorData interface to match the provided structure
+// Raw sensor data structure from the API
 export interface SensorData {
   electro1: number | null;
   electro2: number | null;
@@ -18,8 +18,21 @@ export interface SensorData {
   temLiqui2: number | null;
   temLiqui3: number | null;
   tempExt: number | null;
-  timestamp: string; // Changed from Fecha to timestamp
+  timestamp: string; // Raw timestamp string from API
 }
+
+// Processed data structure specifically for charts and potentially export
+export interface ProcessedSensorData {
+  timestamp: string; // Formatted timestamp string for the x-axis
+  ph: number | null;
+  temperature: number | null;
+  ec: number | null;
+  environmental_temperature: number | null;
+  humidity: number | null;
+  peso: number | null;
+  // Add other processed fields if needed
+}
+
 
 export type ChartConfig = {
   [k in string]: {

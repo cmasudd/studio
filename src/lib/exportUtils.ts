@@ -1,34 +1,36 @@
 import * as XLSX from 'xlsx';
-
-interface SensorData {
-  id: string;
-  Fecha: string;
-  ph: number;
-  EC: number;
-  Temp_agua: number;
-  Temp_amb: number;
-  Hum_amb: number;
-}
+import { format } from 'date-fns'; // Optional: if you need date formatting within export
+import type { ProcessedSensorData } from '@/types'; // Import the processed data type
 
 /**
- * Converts an array of SensorData objects to CSV format and triggers download.
- * @param data The array of SensorData objects.
+ * Converts an array of ProcessedSensorData objects to CSV format and triggers download.
+ * @param data The array of ProcessedSensorData objects.
  * @param filename The desired filename for the downloaded CSV file (without extension).
  */
-export function exportToCSV(data: SensorData[], filename: string): void {
+export function exportToCSV(data: ProcessedSensorData[], filename: string): void {
   if (!data || data.length === 0) {
     console.warn('No data provided for CSV export.');
     return;
   }
 
+  // Dynamically get headers from the first object keys
   const headers = Object.keys(data[0]);
   const csvRows = [
     headers.join(','), // Header row
     ...data.map(row =>
       headers.map(fieldName => {
         // Handle potential commas or quotes in string values
-        const value = (row as any)[fieldName];
-        const formattedValue = typeof value === 'string' ? `"${value.replace(/"/g, '""')}"` : value;
+        const value = (row as any)[fieldName]; // Access value using the header key
+        // Format numbers to a fixed precision if desired, handle nulls
+        let formattedValue = value;
+        if (typeof value === 'number') {
+            formattedValue = value.toFixed(2); // Example: format numbers to 2 decimal places
+        } else if (value === null || typeof value === 'undefined') {
+            formattedValue = ''; // Represent null/undefined as empty string in CSV
+        } else if (typeof value === 'string' && (value.includes(',') || value.includes('"') || value.includes('\n'))) {
+             // Enclose in quotes if it contains comma, quote, or newline
+             formattedValue = `"${value.replace(/"/g, '""')}"`;
+        }
         return formattedValue;
       }).join(',')
     )
@@ -41,25 +43,19 @@ export function exportToCSV(data: SensorData[], filename: string): void {
 
 
 /**
- * Converts an array of SensorData objects to Excel format (XLSX) and triggers download.
- * @param data The array of SensorData objects.
+ * Converts an array of ProcessedSensorData objects to Excel format (XLSX) and triggers download.
+ * @param data The array of ProcessedSensorData objects.
  * @param filename The desired filename for the downloaded Excel file (without extension).
  */
-export function exportToExcel(data: SensorData[], filename: string): void {
+export function exportToExcel(data: ProcessedSensorData[], filename: string): void {
   if (!data || data.length === 0) {
     console.warn('No data provided for Excel export.');
     return;
   }
 
-  // Prepare data for worksheet: Convert dates if necessary, handle headers
-  const worksheetData = data.map(row => ({
-    ...row,
-    // Optionally format Date string if needed for Excel, though usually strings work fine
-    // Fecha: format(new Date(row.Fecha), 'yyyy-MM-dd HH:mm:ss') // Example using date-fns
-  }));
-
-  const worksheet: XLSX.WorkSheet = XLSX.utils.json_to_sheet(worksheetData);
-  const workbook: XLSX.WorkBook = { Sheets: { 'data': worksheet }, SheetNames: ['data'] };
+  // Data is already processed, so it should be suitable for json_to_sheet
+  const worksheet: XLSX.WorkSheet = XLSX.utils.json_to_sheet(data);
+  const workbook: XLSX.WorkBook = { Sheets: { 'Sensor Data': worksheet }, SheetNames: ['Sensor Data'] };
 
   // Generate XLSX file and trigger download
   const excelBuffer: any = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });

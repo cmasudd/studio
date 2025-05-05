@@ -21,24 +21,12 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast"; // Corrected import path
-import type { SensorData, ChartConfig } from '@/types'; // Assuming types are defined in '@/types'
-import { cn } from "@/lib/utils"; // Import cn utility
+import { useToast } from "@/hooks/use-toast";
+import type { SensorData, ChartConfig, ProcessedSensorData } from '@/types'; // Make sure ProcessedSensorData is defined in types
+import { cn } from "@/lib/utils";
+import { exportToCSV, exportToExcel } from "@/lib/exportUtils"; // Import export functions
 
-// Assuming exportToCSV and exportToExcel are defined in '@/lib/exportUtils'
-// You'll need to create this file and functions if they don't exist
-const exportToCSV = (data: any[], filename: string) => {
-    console.log("Exporting to CSV:", filename, data);
-    // Add actual CSV export logic here
-    alert("CSV Export functionality not yet implemented.");
-};
-
-const exportToExcel = (data: any[], filename: string) => {
-    console.log("Exporting to Excel:", filename, data);
-    // Add actual Excel export logic here
-    alert("Excel Export functionality not yet implemented.");
-};
-
+const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
 const chartConfig = {
   ph: { label: "pH", color: "hsl(var(--chart-1))" },
@@ -51,44 +39,10 @@ const chartConfig = {
   humidity: { label: "Humidity (%)", color: "hsl(var(--chart-5))" },
 } satisfies ChartConfig;
 
-// Define the structure of the raw data items based on the example
-interface RawSensorData {
-  idDato: number; // Assuming idDato is the unique ID
-  timestamp: string; // Assuming Fecha is the timestamp string
-  pH1: number | null;
-  pH2: number | null;
-  pH3: number | null;
-  temLiqui1: number | null;
-  temLiqui2: number | null;
-  temLiqui3: number | null;
-  electro1: number | null;
-  electro2: number | null;
-  electro3: number | null;
-  tempExt: number | null;
-  hum: number | null;
-  peso: number | null;
-  idSensor: number;
-  lat: number | null;
-  lon: number | null;
-}
-
-
-// Define the structure of the processed data for charts
-interface ProcessedSensorData {
-    timestamp: string; // Formatted timestamp string for the x-axis
-    ph: number | null;
-    temperature: number | null;
-    ec: number | null;
-    environmental_temperature: number | null;
-    humidity: number | null;
-    peso: number | null;
-    // Add other properties if needed, mapping from RawSensorData
-  }
-
 
 export function AquaDataDashboard() {
   const { toast } = useToast();
-  const [rawData, setRawData] = useState<SensorData[]>([]);
+  const [rawData, setRawData] = useState<SensorData[]>([]); // Store raw data for potential filtering/export
   const [processedData, setProcessedData] = useState<ProcessedSensorData[]>([]); // Use the specific processed type
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -104,51 +58,42 @@ export function AquaDataDashboard() {
            console.log("Processing raw data:", data.slice(0, 5)); // Log first 5 raw items
            const processed = data
              .map(item => {
-               // Attempt to parse the timestamp. Handle potential errors.
                let timestampDate: Date | null = null;
                try {
-                 // Replace space with 'T' if necessary for ISO 8601 compliance
                  const isoTimestamp = item.timestamp.includes('T') ? item.timestamp : item.timestamp.replace(' ', 'T');
                  timestampDate = new Date(isoTimestamp);
                  if (isNaN(timestampDate.getTime())) {
                    console.warn("Invalid date parsed:", item.timestamp, "->", timestampDate);
-                   timestampDate = null; // Mark as invalid if parsing fails
+                   timestampDate = null;
                  }
                } catch (e) {
                  console.warn("Error parsing date:", item.timestamp, e);
                  timestampDate = null;
                }
 
-               // Map API fields to chartConfig keys. Handle potential nulls by mapping to null or 0.
-               // Also ensure the values are numbers or null
                const getNumberOrNull = (value: any): number | null => {
                  const num = Number(value);
                  return isNaN(num) ? null : num;
                };
 
-
+               // Mapping API fields to chartConfig keys / ProcessedSensorData structure
                return {
-                 timestampDate: timestampDate, // Keep Date object for sorting/filtering
-                 // Use the correct field names from the API response structure
-                 ph: getNumberOrNull(item.pH1),
-                 temperature: getNumberOrNull(item.temLiqui1),
-                 ec: getNumberOrNull(item.electro1),
-                 environmental_temperature: getNumberOrNull(item.tempExt),
-                 humidity: getNumberOrNull(item.hum),
+                 timestampDate: timestampDate,
+                 ph: getNumberOrNull(item.pH1), // Map pH1 to ph
+                 temperature: getNumberOrNull(item.temLiqui1), // Map temLiqui1 to temperature
+                 ec: getNumberOrNull(item.electro1), // Map electro1 to ec
+                 environmental_temperature: getNumberOrNull(item.tempExt), // Map tempExt to environmental_temperature
+                 humidity: getNumberOrNull(item.hum), // Map hum to humidity
                  peso: getNumberOrNull(item.peso),
+                 // Include other fields if needed for export or other purposes
                };
              })
              .filter(item => item.timestampDate !== null) // Filter out items with invalid dates
              .sort((a, b) => a.timestampDate!.getTime() - b.timestampDate!.getTime()) // Sort by date, use non-null assertion
-             .map(item => ({
+             .map(({ timestampDate, ...rest }) => ({ // Destructure to remove timestampDate
                // Format timestamp for display on the chart *after* sorting
-               timestamp: format(item.timestampDate!, 'yyyy-MM-dd HH:mm'), // Use non-null assertion
-               ph: item.ph,
-               temperature: item.temperature,
-               ec: item.ec,
-               environmental_temperature: item.environmental_temperature,
-               humidity: item.humidity,
-               peso: item.peso,
+               timestamp: format(timestampDate!, 'yyyy-MM-dd HH:mm'), // Use non-null assertion
+               ...rest, // Spread the rest of the properties (ph, temperature, etc.)
              }));
 
            console.log("Processed data for chart:", processed.slice(0,5));
@@ -165,25 +110,21 @@ export function AquaDataDashboard() {
       }
   }, [toast]); // processAndSetData depends on toast
 
-  const fetchData = useCallback(async (/* range: string */) => { // Range parameter currently unused
+  const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
-    // Keep previous raw data for filtering
-    // Reset processed data before fetching new full set
-    setProcessedData([]);
-    const url = `/api/sensor-data`; // Using the local API route
+    console.log(`Fetching data from: ${API_ENDPOINT}`);
 
     try {
-      console.log(`Fetching data from: ${url}`);
-      const response = await fetch(url);
+      const response = await fetch(API_ENDPOINT);
       console.log(`Response status: ${response.status}`);
 
       if (!response.ok) {
-        let errorText = `Failed to fetch sensor data. Status: ${response.status}`;
+        let errorText = `HTTP error! status: ${response.status}`;
         try {
           const errorBody = await response.text();
-          console.error(`API error response: ${errorBody.substring(0, 500)}...`);
-          errorText += ` - ${errorBody.substring(0, 200)}`;
+          console.error(`API error response body: ${errorBody.substring(0, 500)}...`);
+          errorText += ` - ${errorBody.substring(0, 100)}`;
         } catch (textError) {
           console.error('Could not read error response body:', textError);
         }
@@ -192,47 +133,38 @@ export function AquaDataDashboard() {
 
       let fetchedDataJson;
       try {
-          fetchedDataJson = await response.json();
+        fetchedDataJson = await response.json();
       } catch (jsonError) {
-          console.error('Error parsing JSON response from external API:', jsonError);
-          // Attempt to read as text for better debugging
-          const responseText = await response.text();
-          console.error('Raw response text (first 500 chars):', responseText.substring(0, 500));
-          throw new Error('Received invalid JSON from sensor API');
+        console.error('Error parsing JSON response from API:', jsonError);
+        throw new Error('Received invalid JSON from sensor API');
       }
 
-      // *** Check if the response has the 'data' property and it's an array ***
-      if (typeof fetchedDataJson === 'object' && fetchedDataJson !== null && Array.isArray(fetchedDataJson.data)) {
+       // Check if the response has the 'data' property and it's an array
+       if (typeof fetchedDataJson === 'object' && fetchedDataJson !== null && Array.isArray(fetchedDataJson.data)) {
          const sensorDataArray = fetchedDataJson.data as SensorData[];
          console.log("Fetched raw data array (from data property):", sensorDataArray.slice(0, 5));
          setRawData(sensorDataArray); // Store the raw array
          processAndSetData(sensorDataArray); // Process the array within 'data'
-     } else if (Array.isArray(fetchedDataJson)) {
-         // Handle case where the API returns the array directly
-         const sensorDataArray = fetchedDataJson as SensorData[];
-         console.log("Fetched raw data array (direct):", sensorDataArray.slice(0, 5));
-         setRawData(sensorDataArray); // Store raw data for potential export
-         processAndSetData(sensorDataArray); // Process data for charts
       } else {
-        console.error('Unexpected API response structure. Expected an object with a "data" array or an array directly.', fetchedDataJson);
+        console.error('Unexpected API response structure. Expected an object with a "data" array.', fetchedDataJson);
         throw new Error('Received unexpected data structure from sensor API.');
       }
 
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to fetch or process data:", err);
-      setError(err.message || 'An unknown error occurred');
-      toast({
-        title: "Error",
-        description: `Could not fetch or process data: ${err.message}`,
-        variant: "destructive",
-      });
+      const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+      setError(errorMessage);
       setRawData([]); // Clear raw data on error
       setProcessedData([]); // Clear processed data on error
+      toast({
+        title: "Error Fetching Data",
+        description: `Could not fetch data from the sensor. Error: ${errorMessage}`,
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toast, processAndSetData]); // Removed selectedTimeRange from dependencies for now
+  }, [processAndSetData, toast]);
 
   useEffect(() => {
     fetchData(); // Fetch initial data
@@ -280,33 +212,36 @@ export function AquaDataDashboard() {
     processAndSetData(filteredRawData); // Process the filtered *raw* data
   };
 
-    // Export handlers
+    // Export handlers - Ensure they use processedData
     const handleExportCSV = () => {
         if (processedData.length > 0) {
             exportToCSV(processedData, `sensor_data_${selectedTimeRange}`);
+            toast({ title: "Exporting CSV..." });
         } else {
-            toast({ title: "No data to export", variant: "destructive" });
+            toast({ title: "No data to export", description: "Please select a time range with data.", variant: "destructive" });
         }
     };
 
     const handleExportExcel = () => {
         if (processedData.length > 0) {
             exportToExcel(processedData, `sensor_data_${selectedTimeRange}`);
+            toast({ title: "Exporting Excel..." });
         } else {
-            toast({ title: "No data to export", variant: "destructive" });
+            toast({ title: "No data to export", description: "Please select a time range with data.", variant: "destructive" });
         }
     };
 
-    const renderChart = (dataKey: keyof ChartConfig, title: string) => {
+    const renderChart = (dataKey: keyof ProcessedSensorData, title: string) => {
         // Ensure dataKey exists in chartConfig before accessing its properties
-        const config = chartConfig[dataKey];
+        const config = chartConfig[dataKey as keyof ChartConfig]; // Assert because dataKey can be other fields too
         if (!config) {
-            console.warn(`No chart configuration found for key: ${dataKey}`);
-            return null; // Or render a placeholder/error message
+            // Don't render chart if it's not defined in chartConfig (like 'peso')
+            // console.warn(`No chart configuration found for key: ${String(dataKey)}`);
+            return null;
         }
 
         return (
-            <Card key={dataKey}>
+            <Card key={String(dataKey)}>
                 <CardHeader>
                     <CardTitle>{title}</CardTitle>
                 </CardHeader>
@@ -322,53 +257,51 @@ export function AquaDataDashboard() {
                                 tickMargin={8}
                                 tickFormatter={(value) => {
                                     try {
-                                        // Dynamic formatting based on range or data density
                                         if (!value) return "";
                                         const date = new Date(value);
                                         if(isNaN(date.getTime())) return "";
 
-                                        if (selectedTimeRange === '1h' || selectedTimeRange === '6h') {
+                                        if (selectedTimeRange === '1h' || selectedTimeRange === '6h' || selectedTimeRange === '24h') {
                                             return format(date, "HH:mm");
-                                        } else if (selectedTimeRange === '24h') {
-                                            return format(date, "HH:mm"); // Maybe HH:mm is enough for 24h too
                                         } else {
-                                             return format(date, "MM/dd HH:mm"); // Date and time for longer ranges
+                                             return format(date, "MM/dd HH:mm");
                                         }
                                     } catch (e) {
                                         console.warn("Invalid date format for tick:", value, e);
                                         return "";
                                     }
                                 }}
-                                angle={-30} // Slightly angle labels
-                                textAnchor="end" // Adjust anchor for angled labels
-                                interval="preserveStartEnd" // Show first and last tick
-                                // Consider adding minTickGap for density control
-                                // minTickGap={50} // Example: minimum pixels between ticks
+                                angle={-30}
+                                textAnchor="end"
+                                interval="preserveStartEnd"
                             />
                             <YAxis
                                 dataKey={dataKey}
                                 type="number"
-                                domain={['auto', 'auto']} // Let recharts determine the domain
+                                domain={['auto', 'auto']}
                                 tickLine={false}
                                 axisLine={false}
                                 tickMargin={8}
-                                tickFormatter={(value) => typeof value === 'number' ? value.toFixed(1) : value} // Adjust precision
-                                width={50} // Adjust width if needed
+                                tickFormatter={(value) => typeof value === 'number' ? value.toFixed(1) : value}
+                                width={50}
                             />
                             <Tooltip
                                 content={({ active, payload, label }) => {
                                     if (active && payload && payload.length) {
                                         const currentItem = payload[0];
-                                        const itemConfig = chartConfig[currentItem.name as keyof ChartConfig];
+                                        // Use dataKey from payload's name/dataKey, check config
+                                        const itemConfigKey = currentItem.name || currentItem.dataKey;
+                                        const itemConfig = chartConfig[itemConfigKey as keyof ChartConfig];
+
                                         return (
                                         <div className="rounded-lg border bg-background p-2 shadow-sm">
                                             <div className="grid grid-cols-2 gap-2">
                                             <div className="flex flex-col">
                                                 <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                                {itemConfig?.label || currentItem.name}
+                                                {itemConfig?.label || itemConfigKey}
                                                 </span>
                                                 <span className="font-bold text-foreground">
-                                                 {typeof currentItem.value === 'number' ? currentItem.value.toFixed(2) : currentItem.value}
+                                                 {typeof currentItem.value === 'number' ? currentItem.value.toFixed(2) : 'N/A'}
                                                 </span>
                                             </div>
                                             <div className="flex flex-col">
@@ -376,7 +309,7 @@ export function AquaDataDashboard() {
                                                 Time
                                                 </span>
                                                 <span className="font-bold text-foreground">
-                                                 {format(new Date(label), 'Pp')} {/* More detailed time format */}
+                                                 {label ? format(new Date(label), 'Pp') : 'N/A'}
                                                 </span>
                                             </div>
                                             </div>
@@ -385,17 +318,17 @@ export function AquaDataDashboard() {
                                     }
                                     return null;
                                 }}
-                                wrapperStyle={{ outline: 'none' }} // Remove default outline if desired
+                                wrapperStyle={{ outline: 'none' }}
                             />
 
                             <Legend />
                             <Line
                                 dataKey={dataKey}
                                 type="monotone"
-                                stroke={config.color} // Use color from chartConfig
+                                stroke={config.color}
                                 strokeWidth={2}
                                 dot={false}
-                                name={config.label as string} // Use label from chartConfig
+                                name={config.label as string}
                                 connectNulls // Important if you have missing data points
                             />
                         </LineChart>
@@ -411,7 +344,6 @@ export function AquaDataDashboard() {
       <div className="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
         <h1 className={cn("text-3xl", "font-bold", "text-primary")}>AquaData Insights</h1>
         <div className="flex items-center gap-2 flex-wrap">
-         {/* Date Range Selector */}
           <Select value={selectedTimeRange} onValueChange={handleTimeRangeChange}>
              <SelectTrigger className="w-[180px]">
                <SelectValue placeholder="Select time range" />
@@ -427,7 +359,7 @@ export function AquaDataDashboard() {
            </Select>
           <Button onClick={handleExportCSV} variant="outline" size="sm" disabled={processedData.length === 0}>Export CSV</Button>
           <Button onClick={handleExportExcel} variant="outline" size="sm" disabled={processedData.length === 0}>Export Excel</Button>
-          <Button onClick={() => fetchData(selectedTimeRange)} variant="secondary" size="sm" disabled={loading}>
+          <Button onClick={() => fetchData()} variant="secondary" size="sm" disabled={loading}>
             {loading ? 'Refreshing...' : 'Refresh Data'}
           </Button>
         </div>
@@ -436,8 +368,6 @@ export function AquaDataDashboard() {
       {loading && (
         <div className="flex justify-center items-center h-64">
           <p className="text-muted-foreground">Loading data...</p>
-          {/* You could add a spinner component here for better UX */}
-          {/* <Spinner size="large" /> */}
         </div>
       )}
       {error && !loading && ( // Only show error if not loading
@@ -447,7 +377,7 @@ export function AquaDataDashboard() {
            </CardHeader>
            <CardContent>
              <p>{error}</p>
-             <Button variant="outline" size="sm" onClick={() => fetchData(selectedTimeRange)} className="mt-4">
+             <Button variant="outline" size="sm" onClick={() => fetchData()} className="mt-4">
                 Retry
              </Button>
            </CardContent>
@@ -467,52 +397,12 @@ export function AquaDataDashboard() {
 
       {!loading && !error && processedData.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Object.keys(chartConfig).map((key) =>
-            renderChart(key as keyof ChartConfig, chartConfig[key as keyof ChartConfig].label as string)
+          {/* Render charts only for keys defined in chartConfig */}
+          {(Object.keys(chartConfig) as Array<keyof ChartConfig>).map((key) =>
+            renderChart(key, chartConfig[key].label as string)
           )}
         </div>
       )}
     </div>
   );
 }
-
-// --- Chart Components (Assuming these exist or are imported) ---
-// Replace with your actual implementations or imports if needed.
-// These are basic placeholders to satisfy the compiler.
-
-const ChartContainer = ({ children, className, config }: { children: React.ReactNode, className?: string, config: any }) => (
-  <div className={cn("chart-container", className)} style={config}> {/* Use config to avoid unused var error */}
-    {children}
-  </div>
-);
-
-const ChartTooltipContent = ({ formatter, labelFormatter, hideLabel, ...props }: any) => {
-    // Basic placeholder - Implement actual tooltip logic here
-    if (!props.active || !props.payload?.length) return null;
-
-    const label = labelFormatter ? labelFormatter(props.label, props.payload) : props.label;
-    return (
-        <div className="p-2 bg-background border rounded shadow-sm">
-            {!hideLabel && <div className="font-medium">{label}</div>}
-            {props.payload.map((item: any, index: number) => {
-                const formatted = formatter ? formatter(item.value, item.name, item, index, item.payload) : `${item.name}: ${item.value}`;
-                return <div key={index}>{formatted}</div>;
-            })}
-        </div>
-    );
-};
-
-const ChartLegendContent = ({ payload }: { payload?: any[] }) => {
-  // Basic placeholder
-  if (!payload) return null;
-  return (
-    <div className="flex justify-center gap-4 text-xs">
-      {payload.map((entry: any, index: number) => (
-        <div key={`item-${index}`} style={{ color: entry.color }} className="flex items-center gap-1">
-          <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }}></span>
-          {entry.value}
-        </div>
-      ))}
-    </div>
-  );
-};
