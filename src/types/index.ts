@@ -22,11 +22,18 @@ export interface SensorData {
 }
 
 // Processed data structure specifically for charts and potentially export
+// Includes individual readings now
 export interface ProcessedSensorData {
   timestamp: string; // Formatted timestamp string for the x-axis
-  ph: number | null;
-  temperature: number | null;
-  ec: number | null;
+  ph1: number | null;
+  ph2: number | null;
+  ph3: number | null;
+  ec1: number | null;
+  ec2: number | null;
+  ec3: number | null;
+  temp1: number | null;
+  temp2: number | null;
+  temp3: number | null;
   environmental_temperature: number | null;
   humidity: number | null;
   peso: number | null;

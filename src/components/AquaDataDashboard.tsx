@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -24,19 +25,28 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import type { SensorData, ChartConfig, ProcessedSensorData } from '@/types';
 import { cn } from "@/lib/utils";
-import { exportToCSV, exportToExcel } from "@/lib/exportUtils"; // Still import for future use or if parts work
+import { exportToCSV, exportToExcel } from "@/lib/exportUtils";
+import { ChartTooltipContent } from '@/components/ui/chart'; // Import ChartTooltipContent
 
 const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
+// Updated chartConfig to include individual readings
 const chartConfig = {
-  ph: { label: "pH", color: "hsl(var(--chart-1))" },
-  temperature: { label: "Temp (°C)", color: "hsl(var(--chart-2))" },
-  ec: { label: "EC (µS/cm)", color: "hsl(var(--chart-3))" },
+  ph1: { label: "pH 1", color: "hsl(var(--chart-1))" },
+  ph2: { label: "pH 2", color: "hsl(120, 70%, 40%)" }, // Added pH2
+  ph3: { label: "pH 3", color: "hsl(180, 70%, 40%)" }, // Added pH3
+  temp1: { label: "Temp 1 (°C)", color: "hsl(var(--chart-2))" },
+  temp2: { label: "Temp 2 (°C)", color: "hsl(30, 70%, 50%)" }, // Added Temp2
+  temp3: { label: "Temp 3 (°C)", color: "hsl(60, 70%, 50%)" }, // Added Temp3
+  ec1: { label: "EC 1 (µS/cm)", color: "hsl(var(--chart-3))" },
+  ec2: { label: "EC 2 (µS/cm)", color: "hsl(270, 70%, 60%)" }, // Added EC2
+  ec3: { label: "EC 3 (µS/cm)", color: "hsl(300, 70%, 60%)" }, // Added EC3
   environmental_temperature: {
     label: "Env Temp (°C)",
     color: "hsl(var(--chart-4))",
   },
   humidity: { label: "Humidity (%)", color: "hsl(var(--chart-5))" },
+  peso: { label: "Peso", color: "hsl(240, 40%, 60%)" }, // Added Peso
 } satisfies ChartConfig;
 
 
@@ -79,21 +89,21 @@ export function AquaDataDashboard() {
                  return isNaN(num) ? null : num;
                };
 
-               // Mapping API fields to chartConfig keys / ProcessedSensorData structure
+               // Map individual sensor readings directly
                return {
                  timestampDate: timestampDate,
-                 ph: getNumberOrNull(item.pH1), // Map pH1 to ph
-                 temperature: getNumberOrNull(item.temLiqui1), // Map temLiqui1 to temperature
-                 ec: getNumberOrNull(item.electro1), // Map electro1 to ec
-                 environmental_temperature: getNumberOrNull(item.tempExt), // Map tempExt to environmental_temperature
-                 humidity: getNumberOrNull(item.hum), // Map hum to humidity
+                 ph1: getNumberOrNull(item.pH1),
+                 ph2: getNumberOrNull(item.pH2),
+                 ph3: getNumberOrNull(item.pH3),
+                 temp1: getNumberOrNull(item.temLiqui1),
+                 temp2: getNumberOrNull(item.temLiqui2),
+                 temp3: getNumberOrNull(item.temLiqui3),
+                 ec1: getNumberOrNull(item.electro1),
+                 ec2: getNumberOrNull(item.electro2),
+                 ec3: getNumberOrNull(item.electro3),
+                 environmental_temperature: getNumberOrNull(item.tempExt),
+                 humidity: getNumberOrNull(item.hum),
                  peso: getNumberOrNull(item.peso),
-                 // Include other fields if needed for export or other purposes
-                 // raw_ph1: item.pH1,
-                 // raw_temp_liqui1: item.temLiqui1,
-                 // raw_electro1: item.electro1,
-                 // raw_temp_ext: item.tempExt,
-                 // raw_hum: item.hum,
                };
              })
              .filter(item => item.timestampDate !== null) // Filter out items with invalid dates
@@ -101,7 +111,7 @@ export function AquaDataDashboard() {
              .map(({ timestampDate, ...rest }) => ({ // Destructure to remove timestampDate
                // Format timestamp for display on the chart *after* sorting
                timestamp: format(timestampDate!, 'yyyy-MM-dd HH:mm'), // Use non-null assertion
-               ...rest, // Spread the rest of the properties (ph, temperature, etc.)
+               ...rest, // Spread the rest of the properties
              }));
 
            console.log("Processed data for chart:", processed.slice(0,5));
@@ -149,15 +159,15 @@ export function AquaDataDashboard() {
         throw new Error('Received invalid JSON from sensor API');
       }
 
-       // The API route now directly returns the array if successful
-       if (Array.isArray(fetchedDataJson)) {
-         const sensorDataArray = fetchedDataJson as SensorData[];
+       // Now expect an object with a 'data' array property
+       if (typeof fetchedDataJson === 'object' && fetchedDataJson !== null && Array.isArray(fetchedDataJson.data)) {
+         const sensorDataArray = fetchedDataJson.data as SensorData[];
          console.log("Fetched raw data array:", sensorDataArray.slice(0, 5));
          setRawData(sensorDataArray); // Store the raw array
          processAndSetData(sensorDataArray); // Process the fetched array
       } else {
         // This case should ideally not happen if the API route works correctly
-        console.error('Unexpected API response structure. Expected an array.', fetchedDataJson);
+        console.error('Unexpected API response structure. Expected an object with a "data" array.', fetchedDataJson);
         throw new Error('Received unexpected data structure from sensor API.');
       }
 
@@ -243,13 +253,12 @@ export function AquaDataDashboard() {
         }
     };
 
-    const renderChart = (dataKey: keyof ProcessedSensorData, title: string) => {
+    // Updated renderChart function to accept a string key
+    const renderChart = (dataKey: string, title: string) => {
         // Ensure dataKey exists in chartConfig before accessing its properties
-        const config = chartConfig[dataKey as keyof ChartConfig]; // Assert because dataKey can be other fields too
+        const config = chartConfig[dataKey as keyof ChartConfig];
         if (!config) {
-            // Don't render chart if it's not defined in chartConfig (like 'peso')
-            // console.warn(`No chart configuration found for key: ${String(dataKey)}`);
-            return null;
+            return null; // Don't render if no config
         }
 
         return (
@@ -258,7 +267,6 @@ export function AquaDataDashboard() {
                     <CardTitle>{title}</CardTitle>
                 </CardHeader>
                 <CardContent className="pl-2">
-                    {/* Use ResponsiveContainer for better layout */}
                     <ResponsiveContainer width="100%" height={300}>
                         <LineChart data={processedData} margin={{ left: 12, right: 12, top: 5, bottom: 20 }}>
                             <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -288,7 +296,7 @@ export function AquaDataDashboard() {
                                 interval="preserveStartEnd"
                             />
                             <YAxis
-                                dataKey={dataKey}
+                                dataKey={dataKey} // Use the string key directly
                                 type="number"
                                 domain={['auto', 'auto']}
                                 tickLine={false}
@@ -297,57 +305,11 @@ export function AquaDataDashboard() {
                                 tickFormatter={(value) => typeof value === 'number' ? value.toFixed(1) : value}
                                 width={50}
                             />
-                            <Tooltip
-                                content={({ active, payload, label }) => {
-                                    if (active && payload && payload.length) {
-                                        const currentItem = payload[0];
-                                        // Use dataKey from payload's name/dataKey, check config
-                                        const itemConfigKey = currentItem.name || currentItem.dataKey;
-                                        const itemConfig = chartConfig[itemConfigKey as keyof ChartConfig];
-
-                                        let formattedTime = 'N/A';
-                                        if (label) {
-                                          try {
-                                            const date = new Date(label.replace(' ', 'T'));
-                                            if (!isNaN(date.getTime())) {
-                                                formattedTime = format(date, 'Pp'); // e.g., 09/15/2023, 1:30:00 PM
-                                            }
-                                          } catch (e) {
-                                            console.warn("Error formatting tooltip date:", label, e);
-                                          }
-                                        }
-
-                                        return (
-                                        <div className="rounded-lg border bg-background p-2 shadow-sm">
-                                            <div className="grid grid-cols-2 gap-2">
-                                            <div className="flex flex-col">
-                                                <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                                {itemConfig?.label || itemConfigKey}
-                                                </span>
-                                                <span className="font-bold text-foreground">
-                                                 {typeof currentItem.value === 'number' ? currentItem.value.toFixed(2) : 'N/A'}
-                                                </span>
-                                            </div>
-                                            <div className="flex flex-col">
-                                                <span className="text-[0.70rem] uppercase text-muted-foreground">
-                                                Time
-                                                </span>
-                                                <span className="font-bold text-foreground">
-                                                 {formattedTime}
-                                                </span>
-                                            </div>
-                                            </div>
-                                        </div>
-                                        );
-                                    }
-                                    return null;
-                                }}
-                                wrapperStyle={{ outline: 'none' }}
-                            />
-
+                             {/* Use the imported ChartTooltipContent */}
+                           <Tooltip content={<ChartTooltipContent indicator="dot" />} />
                             <Legend />
                             <Line
-                                dataKey={dataKey}
+                                dataKey={dataKey} // Use the string key directly
                                 type="monotone"
                                 stroke={config.color}
                                 strokeWidth={2}
@@ -421,8 +383,8 @@ export function AquaDataDashboard() {
 
       {!loading && !error && processedData.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Render charts only for keys defined in chartConfig */}
-          {(Object.keys(chartConfig) as Array<keyof ChartConfig>).map((key) =>
+          {/* Render charts for all keys defined in chartConfig */}
+          {(Object.keys(chartConfig) as Array<keyof typeof chartConfig>).map((key) =>
             renderChart(key, chartConfig[key].label as string)
           )}
         </div>
