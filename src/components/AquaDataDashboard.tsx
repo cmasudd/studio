@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import type { SensorData, ChartConfig, ProcessedSensorData } from '@/types'; // Make sure ProcessedSensorData is defined in types
+import type { SensorData, ChartConfig, ProcessedSensorData } from '@/types';
 import { cn } from "@/lib/utils";
-import { exportToCSV, exportToExcel } from "@/lib/exportUtils"; // Import export functions
+import { exportToCSV, exportToExcel } from "@/lib/exportUtils"; // Still import for future use or if parts work
 
 const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
@@ -60,6 +60,7 @@ export function AquaDataDashboard() {
              .map(item => {
                let timestampDate: Date | null = null;
                try {
+                 // Attempt to handle both 'T' and space separators
                  const isoTimestamp = item.timestamp.includes('T') ? item.timestamp : item.timestamp.replace(' ', 'T');
                  timestampDate = new Date(isoTimestamp);
                  if (isNaN(timestampDate.getTime())) {
@@ -72,6 +73,8 @@ export function AquaDataDashboard() {
                }
 
                const getNumberOrNull = (value: any): number | null => {
+                 // Explicitly check for -127 and treat as null
+                 if (value === -127) return null;
                  const num = Number(value);
                  return isNaN(num) ? null : num;
                };
@@ -86,6 +89,11 @@ export function AquaDataDashboard() {
                  humidity: getNumberOrNull(item.hum), // Map hum to humidity
                  peso: getNumberOrNull(item.peso),
                  // Include other fields if needed for export or other purposes
+                 // raw_ph1: item.pH1,
+                 // raw_temp_liqui1: item.temLiqui1,
+                 // raw_electro1: item.electro1,
+                 // raw_temp_ext: item.tempExt,
+                 // raw_hum: item.hum,
                };
              })
              .filter(item => item.timestampDate !== null) // Filter out items with invalid dates
@@ -136,17 +144,20 @@ export function AquaDataDashboard() {
         fetchedDataJson = await response.json();
       } catch (jsonError) {
         console.error('Error parsing JSON response from API:', jsonError);
+         const responseText = await response.text(); // Get raw text if JSON fails
+         console.error('Raw response text:', responseText.substring(0, 500)); // Log part of raw response
         throw new Error('Received invalid JSON from sensor API');
       }
 
-       // Check if the response has the 'data' property and it's an array
-       if (typeof fetchedDataJson === 'object' && fetchedDataJson !== null && Array.isArray(fetchedDataJson.data)) {
-         const sensorDataArray = fetchedDataJson.data as SensorData[];
-         console.log("Fetched raw data array (from data property):", sensorDataArray.slice(0, 5));
+       // The API route now directly returns the array if successful
+       if (Array.isArray(fetchedDataJson)) {
+         const sensorDataArray = fetchedDataJson as SensorData[];
+         console.log("Fetched raw data array:", sensorDataArray.slice(0, 5));
          setRawData(sensorDataArray); // Store the raw array
-         processAndSetData(sensorDataArray); // Process the array within 'data'
+         processAndSetData(sensorDataArray); // Process the fetched array
       } else {
-        console.error('Unexpected API response structure. Expected an object with a "data" array.', fetchedDataJson);
+        // This case should ideally not happen if the API route works correctly
+        console.error('Unexpected API response structure. Expected an array.', fetchedDataJson);
         throw new Error('Received unexpected data structure from sensor API.');
       }
 
@@ -198,6 +209,7 @@ export function AquaDataDashboard() {
     const filteredRawData = startTime
       ? rawData.filter(item => {
           try {
+            // Use the same parsing logic as in processAndSetData
             const isoTimestamp = item.timestamp.includes('T') ? item.timestamp : item.timestamp.replace(' ', 'T');
             const itemDate = new Date(isoTimestamp);
             return !isNaN(itemDate.getTime()) && itemDate >= startTime!;
@@ -258,7 +270,7 @@ export function AquaDataDashboard() {
                                 tickFormatter={(value) => {
                                     try {
                                         if (!value) return "";
-                                        const date = new Date(value);
+                                        const date = new Date(value.replace(' ', 'T')); // Ensure 'T' separator
                                         if(isNaN(date.getTime())) return "";
 
                                         if (selectedTimeRange === '1h' || selectedTimeRange === '6h' || selectedTimeRange === '24h') {
@@ -293,6 +305,18 @@ export function AquaDataDashboard() {
                                         const itemConfigKey = currentItem.name || currentItem.dataKey;
                                         const itemConfig = chartConfig[itemConfigKey as keyof ChartConfig];
 
+                                        let formattedTime = 'N/A';
+                                        if (label) {
+                                          try {
+                                            const date = new Date(label.replace(' ', 'T'));
+                                            if (!isNaN(date.getTime())) {
+                                                formattedTime = format(date, 'Pp'); // e.g., 09/15/2023, 1:30:00 PM
+                                            }
+                                          } catch (e) {
+                                            console.warn("Error formatting tooltip date:", label, e);
+                                          }
+                                        }
+
                                         return (
                                         <div className="rounded-lg border bg-background p-2 shadow-sm">
                                             <div className="grid grid-cols-2 gap-2">
@@ -309,7 +333,7 @@ export function AquaDataDashboard() {
                                                 Time
                                                 </span>
                                                 <span className="font-bold text-foreground">
-                                                 {label ? format(new Date(label), 'Pp') : 'N/A'}
+                                                 {formattedTime}
                                                 </span>
                                             </div>
                                             </div>

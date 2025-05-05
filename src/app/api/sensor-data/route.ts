@@ -11,7 +11,7 @@ export async function GET() {
       let errorText = `Failed to fetch sensor data. Status: ${response.status}`;
       try {
         const errorBody = await response.text();
-        console.error(`External API error response: ${errorBody}`);
+        console.error(`External API error response: ${errorBody.substring(0,500)}`); // Log more of the error
         errorText += ` - ${errorBody.substring(0, 200)}`;
       } catch (textError) {
         console.error('Could not read error response body:', textError);
@@ -24,12 +24,12 @@ export async function GET() {
         rawResponseJson = await response.json();
     } catch (jsonError) {
         console.error('Error parsing JSON response from external API:', jsonError);
-        const responseText = await response.text();
-        console.error('Raw response text:', responseText.substring(0, 500));
+        const responseText = await response.text(); // Attempt to get raw text
+        console.error('Raw response text:', responseText.substring(0, 500)); // Log part of raw text
         return NextResponse.json({ error: 'Received invalid JSON from sensor API' }, { status: 502 }); // Bad Gateway
     }
 
-    // Validate the structure and extract the 'data' array
+    // Check if the response has the 'data' property and it's an array
     if (typeof rawResponseJson !== 'object' || rawResponseJson === null || !Array.isArray(rawResponseJson.data)) {
         console.error('Unexpected API response structure. Expected an object with a "data" array.', rawResponseJson);
         return NextResponse.json({ error: 'Received unexpected data structure from sensor API.' }, { status: 502 });
