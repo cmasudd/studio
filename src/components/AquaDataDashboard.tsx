@@ -14,16 +14,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { exportToCSV, exportToExcel } from '@/lib/exportUtils';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils"; // Import the cn utility function
-
-interface SensorData {
-  id: string;
-  Fecha: string; // Assuming Fecha is a string like "YYYY-MM-DD HH:MM:SS"
-  ph: number;
-  EC: number;
-  Temp_agua: number;
-  Temp_amb: number;
-  Hum_amb: number;
-}
+import type { ChartConfig, SensorData } from '@/types'; // Import types
 
 const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
@@ -68,7 +59,7 @@ export function AquaDataDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [toast]); // Removed API_ENDPOINT from dependency array as it's constant now
+  }, [toast]);
 
   useEffect(() => {
     fetchData();
@@ -190,70 +181,66 @@ export function AquaDataDashboard() {
 
       {!loading && !error && filteredData.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Object.entries(chartConfig).map(([key, config]) => (
-             <Card key={key}>
-               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                 <CardTitle className="text-sm font-medium flex items-center">
-                   <config.icon className="mr-2 h-4 w-4 text-muted-foreground" />
-                   {config.label}
-                 </CardTitle>
-               </CardHeader>
-               <CardContent>
-                 <ChartContainer config={ { [key as keyof SensorData]: config } } className="h-[200px] w-full">
-                   <ResponsiveContainer>
-                     <LineChart
-                       data={filteredData}
-                       margin={{ top: 5, right: 10, left: -20, bottom: 0 }} // Adjusted left margin for Y-axis labels
-                     >
-                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))"/>
-                       <XAxis
-                         dataKey="Fecha"
-                         tickFormatter={(value) => format(new Date(value), 'MM/dd HH:mm')}
-                         tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                         angle={-30} // Angle labels slightly
-                         textAnchor="end" // Align angled labels
-                         height={40} // Increase height for angled labels
-                       />
-                       <YAxis
-                         tickFormatter={(value) => value.toFixed(key === 'ph' ? 2 : 0)} // Adjust precision based on data type
-                         domain={['auto', 'auto']}
-                         tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                         width={40} // Ensure enough width for Y-axis labels
-                       />
-                       <ChartTooltip
-                         cursor={false}
-                         content={<ChartTooltipContent indicator="line" />}
-                       />
-                       <Line
-                         dataKey={key as keyof SensorData} // Cast key to keyof SensorData
-                         type="monotone"
-                         stroke={config.color}
-                         strokeWidth={2}
-                         dot={false}
-                         name={config.label as string} // Cast label to string
-                       />
-                     </LineChart>
-                   </ResponsiveContainer>
-                 </ChartContainer>
-               </CardContent>
-             </Card>
-          ))}
+          {Object.entries(chartConfig).map(([key, config]) => {
+             if (!isKeyOfSensorData(key)) return null; // Type guard
+             return (
+                <Card key={key}>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium flex items-center">
+                      <config.icon className="mr-2 h-4 w-4 text-muted-foreground" />
+                      {config.label}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ChartContainer config={ { [key]: config } } className="h-[200px] w-full">
+                      <ResponsiveContainer>
+                        <LineChart
+                          data={filteredData}
+                          margin={{ top: 5, right: 10, left: -20, bottom: 0 }} // Adjusted left margin for Y-axis labels
+                        >
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))"/>
+                          <XAxis
+                            dataKey="Fecha"
+                            tickFormatter={(value) => format(new Date(value), 'MM/dd HH:mm')}
+                            tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                            angle={-30} // Angle labels slightly
+                            textAnchor="end" // Align angled labels
+                            height={40} // Increase height for angled labels
+                          />
+                          <YAxis
+                            tickFormatter={(value) => value.toFixed(key === 'ph' ? 2 : 0)} // Adjust precision based on data type
+                            domain={['auto', 'auto']}
+                            tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                            width={40} // Ensure enough width for Y-axis labels
+                          />
+                          <ChartTooltip
+                            cursor={false}
+                            content={<ChartTooltipContent indicator="line" />}
+                          />
+                          <Line
+                            dataKey={key}
+                            type="monotone"
+                            stroke={config.color}
+                            strokeWidth={2}
+                            dot={false}
+                            name={config.label as string}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </ChartContainer>
+                  </CardContent>
+                </Card>
+             );
+          })}
         </div>
       )}
     </div>
   );
 }
 
-// Define ChartConfig type locally or import if defined elsewhere
-type ChartConfig = {
-  [k in string]: {
-    label: React.ReactNode;
-    icon: React.ComponentType<React.SVGProps<SVGSVGElement>>; // Use SVGProps for better type safety with icons
-    color: string;
-  };
-};
 
 // Helper function to ensure keys passed to ChartContainer are valid
 function isKeyOfSensorData(key: string): key is keyof SensorData {
     return ['id', 'Fecha', 'ph', 'EC', 'Temp_agua', 'Temp_amb', 'Hum_amb'].includes(key);
 }
+
