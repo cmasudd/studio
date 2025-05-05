@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -39,21 +38,33 @@ export function AquaDataDashboard() {
     try {
       const response = await fetch(API_ENDPOINT);
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({ error: `HTTP error! status: ${response.status}` })); // Attempt to parse JSON, fallback to status
         throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
       }
       const fetchedData: SensorData[] = await response.json();
 
-      // Sort data by date ascending to ensure correct chart rendering
-      const sortedData = fetchedData.sort((a, b) => new Date(a.Fecha).getTime() - new Date(b.Fecha).getTime());
+       // Validate data structure (basic check)
+       if (!Array.isArray(fetchedData) || (fetchedData.length > 0 && typeof fetchedData[0].Fecha === 'undefined')) {
+         console.error("Invalid data format received:", fetchedData);
+         throw new Error("Received invalid data format from sensor API.");
+       }
 
-      setData(sortedData);
+
+      // Sort data by date ascending to ensure correct chart rendering
+      const sortedData = fetchedData
+        .map(item => ({ ...item, FechaDate: new Date(item.Fecha) })) // Add a Date object for sorting
+        .sort((a, b) => a.FechaDate.getTime() - b.FechaDate.getTime())
+        .map(({ FechaDate, ...rest }) => rest); // Remove the temporary Date object
+
+      setData(sortedData as SensorData[]); // Cast back after removing FechaDate
+
     } catch (err) {
         console.error("Failed to fetch data:", err);
-        setError(err instanceof Error ? err.message : 'An unknown error occurred');
+        const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+        setError(errorMessage);
         toast({
           title: "Error Fetching Data",
-          description: `Could not fetch data from the sensor. Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          description: `Could not fetch data from the sensor. Error: ${errorMessage}`,
           variant: "destructive",
         });
     } finally {
@@ -61,35 +72,47 @@ export function AquaDataDashboard() {
     }
   }, [toast]);
 
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
   useEffect(() => {
-    if (!dateRange?.from || !dateRange?.to) {
-      // Default to last month if no range selected
-      const end = new Date();
-      const start = startOfMonth(subMonths(end, 1));
-      setFilteredData(
-          data.filter(item => {
+      try {
+          if (!data || data.length === 0) {
+              setFilteredData([]);
+              return;
+          }
+
+          const { from, to } = dateRange || { from: defaultStartDate, to: defaultEndDate };
+
+          if (!from || !to) {
+             setFilteredData([]);
+             return;
+          }
+
+
+          const startTime = from.setHours(0, 0, 0, 0); // Start of the day
+          const endTime = new Date(to).setHours(23, 59, 59, 999); // End of the day
+
+          const filtered = data.filter(item => {
               const itemDate = new Date(item.Fecha);
-              return itemDate >= start && itemDate <= end;
-          })
-      );
-      return;
-    }
+              if (isNaN(itemDate.getTime())) {
+                  console.warn(`Invalid date format for item: ${item.id}, Fecha: ${item.Fecha}`);
+                  return false; // Skip items with invalid dates
+              }
+              const itemTime = itemDate.getTime();
+              return itemTime >= startTime && itemTime <= endTime;
+          });
+          setFilteredData(filtered);
+      } catch (filterError) {
+           console.error("Error filtering data:", filterError);
+           setError("Error filtering data. Please check the date range or data format.");
+           setFilteredData([]); // Reset filtered data on error
+      }
 
-    const { from, to } = dateRange;
-    const filtered = data.filter(item => {
-      const itemDate = new Date(item.Fecha);
-      // Ensure the comparison includes the start and end dates fully
-      const startTime = from.getTime();
-      const endTime = new Date(to).setHours(23, 59, 59, 999); // Include the entire end day
-      return itemDate.getTime() >= startTime && itemDate.getTime() <= endTime;
-    });
-    setFilteredData(filtered);
+  }, [data, dateRange, defaultStartDate, defaultEndDate]);
 
-  }, [data, dateRange]);
 
 
   const handleExportCSV = () => {
@@ -183,6 +206,11 @@ export function AquaDataDashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {Object.entries(chartConfig).map(([key, config]) => {
              if (!isKeyOfSensorData(key)) return null; // Type guard
+             // Check if the key exists in the first data item to avoid rendering empty charts for missing keys
+             if (filteredData.length > 0 && !(key in filteredData[0])) {
+                 console.warn(`Key "${key}" not found in data. Skipping chart.`);
+                 return null;
+             }
              return (
                 <Card key={key}>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -192,42 +220,59 @@ export function AquaDataDashboard() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <ChartContainer config={ { [key]: config } } className="h-[200px] w-full">
-                      <ResponsiveContainer>
-                        <LineChart
-                          data={filteredData}
-                          margin={{ top: 5, right: 10, left: -20, bottom: 0 }} // Adjusted left margin for Y-axis labels
-                        >
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))"/>
-                          <XAxis
-                            dataKey="Fecha"
-                            tickFormatter={(value) => format(new Date(value), 'MM/dd HH:mm')}
-                            tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                            angle={-30} // Angle labels slightly
-                            textAnchor="end" // Align angled labels
-                            height={40} // Increase height for angled labels
-                          />
-                          <YAxis
-                            tickFormatter={(value) => value.toFixed(key === 'ph' ? 2 : 0)} // Adjust precision based on data type
-                            domain={['auto', 'auto']}
-                            tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                            width={40} // Ensure enough width for Y-axis labels
-                          />
-                          <ChartTooltip
-                            cursor={false}
-                            content={<ChartTooltipContent indicator="line" />}
-                          />
-                          <Line
-                            dataKey={key}
-                            type="monotone"
-                            stroke={config.color}
-                            strokeWidth={2}
-                            dot={false}
-                            name={config.label as string}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </ChartContainer>
+                     <ChartContainer config={ { [key]: config } } className="h-[200px] w-full">
+                       <ResponsiveContainer>
+                         <LineChart
+                           data={filteredData}
+                           margin={{ top: 5, right: 10, left: -20, bottom: 20 }} // Adjusted margins
+                         >
+                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))"/>
+                           <XAxis
+                             dataKey="Fecha"
+                             tickFormatter={(value) => {
+                                 try {
+                                     return format(new Date(value), 'MM/dd HH:mm');
+                                 } catch {
+                                     return 'Invalid Date'; // Handle invalid date strings
+                                 }
+                             }}
+                             tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                             angle={-30} // Angle labels slightly
+                             textAnchor="end" // Align angled labels
+                             height={40} // Increase height for angled labels
+                             interval="preserveStartEnd" // Ensure start/end labels are shown
+                           />
+                           <YAxis
+                             tickFormatter={(value) => typeof value === 'number' ? value.toFixed(key === 'ph' ? 2 : 0) : ''} // Adjust precision, handle non-numbers
+                             domain={['auto', 'auto']}
+                             tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                             width={40} // Ensure enough width for Y-axis labels
+                           />
+                           <ChartTooltip
+                             cursor={false}
+                             content={<ChartTooltipContent indicator="line" labelFormatter={(label, payload) => {
+                                if (payload?.[0]?.payload?.Fecha) {
+                                    try {
+                                        return format(new Date(payload[0].payload.Fecha), 'PPp'); // Format date nicely in tooltip
+                                    } catch {
+                                        return 'Invalid Date';
+                                    }
+                                }
+                                return label;
+                             }} />}
+                           />
+                           <Line
+                             dataKey={key}
+                             type="monotone"
+                             stroke={config.color}
+                             strokeWidth={2}
+                             dot={false}
+                             name={config.label as string}
+                             connectNulls={true} // Connect lines across null values if needed
+                           />
+                         </LineChart>
+                       </ResponsiveContainer>
+                     </ChartContainer>
                   </CardContent>
                 </Card>
              );
@@ -239,8 +284,9 @@ export function AquaDataDashboard() {
 }
 
 
-// Helper function to ensure keys passed to ChartContainer are valid
+// Helper function to ensure keys passed to ChartContainer are valid SensorData keys
 function isKeyOfSensorData(key: string): key is keyof SensorData {
-    return ['id', 'Fecha', 'ph', 'EC', 'Temp_agua', 'Temp_amb', 'Hum_amb'].includes(key);
+    // Add all potential keys from the SensorData interface
+    const validKeys: Array<keyof SensorData> = ['id', 'Fecha', 'ph', 'EC', 'Temp_agua', 'Temp_amb', 'Hum_amb'];
+    return validKeys.includes(key as keyof SensorData);
 }
-
