@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -12,6 +13,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { exportToCSV, exportToExcel } from '@/lib/exportUtils';
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils"; // Import the cn utility function
 
 interface SensorData {
   id: string;
@@ -23,7 +25,7 @@ interface SensorData {
   Hum_amb: number;
 }
 
-const API_ENDPOINT = 'https://southamerica-west1-redbiodigestores.cloudfunctions.net/listarDatos?idSensor=3';
+const API_ENDPOINT = '/api/sensor-data'; // Use the local API route
 
 export function AquaDataDashboard() {
   const { toast } = useToast();
@@ -46,7 +48,8 @@ export function AquaDataDashboard() {
     try {
       const response = await fetch(API_ENDPOINT);
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
       }
       const fetchedData: SensorData[] = await response.json();
 
@@ -65,7 +68,7 @@ export function AquaDataDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast]); // Removed API_ENDPOINT from dependency array as it's constant now
 
   useEffect(() => {
     fetchData();
@@ -196,7 +199,7 @@ export function AquaDataDashboard() {
                  </CardTitle>
                </CardHeader>
                <CardContent>
-                 <ChartContainer config={ { [key]: config } } className="h-[200px] w-full">
+                 <ChartContainer config={ { [key as keyof SensorData]: config } } className="h-[200px] w-full">
                    <ResponsiveContainer>
                      <LineChart
                        data={filteredData}
@@ -222,12 +225,12 @@ export function AquaDataDashboard() {
                          content={<ChartTooltipContent indicator="line" />}
                        />
                        <Line
-                         dataKey={key}
+                         dataKey={key as keyof SensorData} // Cast key to keyof SensorData
                          type="monotone"
                          stroke={config.color}
                          strokeWidth={2}
                          dot={false}
-                         name={config.label}
+                         name={config.label as string} // Cast label to string
                        />
                      </LineChart>
                    </ResponsiveContainer>
@@ -249,3 +252,8 @@ type ChartConfig = {
     color: string;
   };
 };
+
+// Helper function to ensure keys passed to ChartContainer are valid
+function isKeyOfSensorData(key: string): key is keyof SensorData {
+    return ['id', 'Fecha', 'ph', 'EC', 'Temp_agua', 'Temp_amb', 'Hum_amb'].includes(key);
+}

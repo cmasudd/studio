@@ -1,17 +1,14 @@
 import type {Metadata} from 'next';
-import { Geist_Sans as GeistSans, Geist_Mono as GeistMono } from 'next/font/google';
+import { Inter } from 'next/font/google'; // Import Inter from next/font/google
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 
-const geistSans = GeistSans({
-  variable: '--font-sans',
+// Instantiate the Inter font
+const inter = Inter({
   subsets: ['latin'],
+  variable: '--font-sans', // Use a standard variable name if needed, or apply directly
 });
 
-const geistMono = GeistMono({
-  variable: '--font-mono',
-  subsets: ['latin'],
-});
 
 export const metadata: Metadata = {
   title: 'AquaData Insights',
@@ -25,7 +22,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      {/* Apply the Inter font className */}
+      <body className={`${inter.className} antialiased`}>
         {children}
         <Toaster />
       </body>
