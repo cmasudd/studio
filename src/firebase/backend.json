@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "sensorData": {
+      "title": "Sensor Data",
+      "description": "Represents a single reading from the sensor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the sensor reading."
+        },
+        "Fecha": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the sensor reading."
+        },
+        "ph": {
+          "type": "number",
+          "description": "pH level reading."
+        },
+        "EC": {
+          "type": "number",
+          "description": "Electrical Conductivity reading."
+        },
+        "Temp_agua": {
+          "type": "number",
+          "description": "Water temperature reading."
+        },
+        "Temp_amb": {
+          "type": "number",
+          "description": "Ambient temperature reading."
+        },
+        "Hum_amb": {
+          "type": "number",
+          "description": "Ambient humidity reading."
+        }
+      },
+      "required": ["id", "Fecha", "ph", "EC", "Temp_agua", "Temp_amb", "Hum_amb"]
+    }
+  },
+  "auth": {
+    "providers": [],
+    "rationales": {
+      "noAuth": "Authentication is not required for this application as it primarily focuses on displaying public sensor data."
+    }
+  },
+  "firestore": {
+    "/sensors/{sensorId}/readings/{readingId}": {
+      "schema": {
+        "$ref": "#/entities/sensorData"
+      },
+      "description": "Stores individual sensor readings over time for a specific sensor."
+    }
+  }
+}
