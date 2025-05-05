@@ -1,6 +1,6 @@
-import type {Metadata} from 'next';
-import { Inter } from 'next/font/google'; // Import Inter from next/font/google
-import './globals.css';
+import type { Metadata } from "next";
+import { Inter } from "next/font/google"; // Correct import path
+import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
 // Instantiate the Inter font
@@ -21,12 +21,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       {/* Apply the Inter font className */}
-      <body className={`${inter.className} antialiased`}>
+      <body className={cn(
+          "min-h-screen bg-background font-sans antialiased",
+          inter.variable // Use the variable name defined above
+      )}>
         {children}
         <Toaster />
       </body>
     </html>
   );
 }
+
+// Added cn import since it's used in the body className
+import { cn } from "@/lib/utils";
