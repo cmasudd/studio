@@ -44,3 +44,8 @@ next-env.d.ts
 firebase-debug.log
 *.log
 firestore.indexes.json
+
+# Configuración local y secretos
+.env.local
+.env*
+!.env.example
